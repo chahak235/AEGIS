@@ -7,6 +7,10 @@
 
 ## 1. The whole system on one page
 
+> **Detailed diagram:** [aegis-architecture.html](aegis-architecture.html) is a low-level architecture and data-flow
+> drawing (zones, request pipeline stages, detectors, tables, ports, status codes, CI/CD). Download it and open it in a
+> browser; the "Trace a flow" buttons highlight one path at a time.
+
 ```text
                        ┌──────────────────────────── Browser ───────────────────────────┐
                        │  React + TypeScript dashboard (frontend/)                       │

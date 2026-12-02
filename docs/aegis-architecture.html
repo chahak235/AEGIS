@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- AEGIS low-level architecture diagram. Open this file in a browser. -->
+<title>AEGIS System Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: an engineering drawing sheet. Header band, then one wide diagram canvas (scrolls sideways on small screens),
+   then reading notes in a calm column. Zones are tinted by role; flows are coloured by kind (see legend). */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --ink: #162030; --muted: #5a6677; --line: #cfd6e0; --sub: #eef1f6;
+  --head: #13243b; --head-ink: #f1f5fb;
+  --z1: #e8f1fb; --z1s: #8db3dd;  /* clients */
+  --z2: #eef0f4; --z2s: #a5adba;  /* edge */
+  --z3: #f1edfb; --z3s: #a993d8;  /* API */
+  --z4: #fbf3e6; --z4s: #d7ad6a;  /* data */
+  --z5: #eaf6ee; --z5s: #86c09a;  /* ML */
+  --z6: #e7f5f5; --z6s: #7cbcbc;  /* observability */
+  --z7: #f0f1f3; --z7s: #a3a9b3;  /* CI/CD */
+  --f-event: #1f6fd1; --f-analyst: #7a4fc9; --f-data: #c27c0e; --f-metric: #128a8a; --f-ml: #2c9a52; --f-ci: #6b7280;
+  --ok: #1f8a4c; --bad: #c0362c; --warn: #b7791f;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e131a; --surface: #161d27; --ink: #e4e9f0; --muted: #9aa6b6; --line: #2c3746; --sub: #1c2430;
+    --head: #0a1524; --head-ink: #e8eef7;
+    --z1: #13233a; --z1s: #3f6da3; --z2: #1a1f28; --z2s: #4b5565; --z3: #1e1832; --z3s: #6c58a6;
+    --z4: #2a2114; --z4s: #8e6a2c; --z5: #13261a; --z5s: #3f8a59; --z6: #112626; --z6s: #3d8585; --z7: #1b1f25; --z7s: #555c67;
+    --f-event: #5aa2f0; --f-analyst: #a98bea; --f-data: #e2a54a; --f-metric: #4cc4c4; --f-ml: #5cc985; --f-ci: #9aa3b0;
+    --ok: #5cc98a; --bad: #f0857b; --warn: #e2ad5a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e131a; --surface: #161d27; --ink: #e4e9f0; --muted: #9aa6b6; --line: #2c3746; --sub: #1c2430;
+  --head: #0a1524; --head-ink: #e8eef7;
+  --z1: #13233a; --z1s: #3f6da3; --z2: #1a1f28; --z2s: #4b5565; --z3: #1e1832; --z3s: #6c58a6;
+  --z4: #2a2114; --z4s: #8e6a2c; --z5: #13261a; --z5s: #3f8a59; --z6: #112626; --z6s: #3d8585; --z7: #1b1f25; --z7s: #555c67;
+  --f-event: #5aa2f0; --f-analyst: #a98bea; --f-data: #e2a54a; --f-metric: #4cc4c4; --f-ml: #5cc985; --f-ci: #9aa3b0;
+  --ok: #5cc98a; --bad: #f0857b; --warn: #e2ad5a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 3rem; }
+.wrap { max-width: 1640px; margin: 0 auto; }
+h1, h2, h3 { font-family: var(--f-display); line-height: 1.2; margin: 0; text-wrap: balance; }
+code { font-family: var(--f-mono); font-size: .88em; background: var(--sub); padding: .05em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--f-event); outline-offset: 2px; }
+
+.sheet-head { background: var(--head); color: var(--head-ink); border-radius: 10px; padding: 1rem 1.4rem; text-align: center; }
+.sheet-head h1 { font-size: clamp(1.3rem, 3vw, 1.9rem); }
+.sheet-head p { margin: .2rem 0 0; opacity: .85; font-size: .98rem; }
+
+.controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0 .6rem; }
+.controls span { font-family: var(--f-mono); font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: .3rem; }
+.controls button { font: inherit; font-size: .88rem; padding: .4rem .8rem; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: .45rem; }
+.controls button i { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+.controls button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+.canvas { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.canvas svg { display: block; width: 100%; min-width: 1180px; height: auto; }
+
+/* SVG styles */
+.zone { stroke-width: 1.6; stroke-dasharray: 6 4; }
+.zt { font-family: var(--f-display); font-weight: 700; font-size: 16px; fill: var(--ink); }
+.bx { fill: var(--surface); stroke: var(--line); stroke-width: 1.3; }
+.bx.dash { stroke-dasharray: 5 4; }
+.mini { fill: var(--sub); stroke: var(--line); stroke-width: 1; }
+.bt { font-family: var(--f-display); font-weight: 700; font-size: 13.5px; fill: var(--ink); }
+.bs { font-family: var(--f-mono); font-size: 10.5px; fill: var(--muted); }
+.tx { font-family: var(--f-body); font-size: 11.5px; fill: var(--ink); }
+.txs { font-family: var(--f-body); font-size: 10.5px; fill: var(--ink); }
+.mn { font-family: var(--f-mono); font-size: 10.5px; fill: var(--ink); }
+.mns { font-family: var(--f-mono); font-size: 9.8px; fill: var(--ink); }
+.tiny { font-family: var(--f-body); font-size: 9.8px; fill: var(--ink); }
+.mb { font-family: var(--f-mono); font-size: 11px; font-weight: 600; fill: var(--ink); }
+.rd { fill: var(--bad); font-weight: 600; } .gn { fill: var(--ok); font-weight: 600; } .am { fill: var(--warn); font-weight: 600; } .mu { fill: var(--muted); }
+.fl { fill: none; stroke-width: 2; }
+.fl.dash { stroke-dasharray: 6 4; }
+.flab { font-family: var(--f-mono); font-size: 10px; }
+.pill { fill: var(--surface); stroke: var(--f-analyst); stroke-width: 1.3; }
+g.blk, path.fl, g.lab { transition: opacity .2s; }
+.dim { opacity: .14; }
+@media (prefers-reduced-motion: reduce) { g.blk, path.fl, g.lab { transition: none; } }
+
+.legend { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; align-items: center; margin-top: .8rem; padding: .7rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: .86rem; }
+.legend b { font-family: var(--f-mono); font-size: .76rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: .45rem; }
+.legend i { width: 28px; height: 0; border-top: 3px solid; display: inline-block; }
+.legend i.d { border-top-style: dashed; }
+.legend .code { font-family: var(--f-mono); font-size: .8rem; padding: .05rem .4rem; border-radius: 4px; border: 1px solid currentColor; }
+
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 1.6rem; }
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; min-width: 0; }
+.note h2 { font-size: 1.12rem; margin-bottom: .5rem; }
+.note ol, .note ul { margin: 0; padding-left: 1.2rem; font-size: .93rem; }
+.note li { margin: .3rem 0; overflow-wrap: break-word; }
+.note table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.note td { padding: .35rem .3rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.note tr:last-child td { border-bottom: none; }
+.note td:first-child { font-family: var(--f-mono); font-weight: 600; white-space: nowrap; }
+.foot { margin-top: 1.4rem; font-size: .85rem; color: var(--muted); }
+</style>
+
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="sheet-head">
+    <h1>AEGIS · Security Event Detection &amp; Incident Platform</h1>
+    <p>Low-level system architecture &amp; data flow · every box, port, file and rule below is taken from the repository</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Highlight one flow">
+    <span>Trace a flow</span>
+    <button type="button" data-path="all" aria-pressed="true">Everything</button>
+    <button type="button" data-path="event" aria-pressed="false"><i style="background:var(--f-event)"></i>Event ingestion</button>
+    <button type="button" data-path="analyst" aria-pressed="false"><i style="background:var(--f-analyst)"></i>Analyst request</button>
+    <button type="button" data-path="ml" aria-pressed="false"><i style="background:var(--f-ml)"></i>ML model</button>
+    <button type="button" data-path="metric" aria-pressed="false"><i style="background:var(--f-metric)"></i>Monitoring</button>
+    <button type="button" data-path="ci" aria-pressed="false"><i style="background:var(--f-ci)"></i>CI/CD &amp; delivery</button>
+  </div>
+
+  <div class="canvas">
+    <svg id="arch" viewBox="0 0 1600 940" role="img" aria-label="AEGIS low-level architecture: clients, edge, FastAPI request pipeline, detection and correlation, data stores, ML training, observability and CI/CD"></svg>
+  </div>
+
+  <div class="legend">
+    <b>Legend</b>
+    <span><i style="border-color:var(--f-event)"></i>Event ingestion</span>
+    <span><i style="border-color:var(--f-analyst)"></i>Analyst / admin API</span>
+    <span><i style="border-color:var(--f-data)"></i>Database &amp; Redis read/write</span>
+    <span><i style="border-color:var(--f-ml)"></i>ML model artefacts</span>
+    <span><i style="border-color:var(--f-metric)"></i>Metrics &amp; logs</span>
+    <span><i style="border-color:var(--f-ci)"></i>Build &amp; delivery</span>
+    <span><i class="d" style="border-color:var(--muted)"></i>Planned / optional</span>
+    <span class="code" style="color:var(--bad)">4xx</span><span>refusal at that stage</span>
+    <span class="code" style="color:var(--ok)">2xx</span><span>success</span>
+  </div>
+
+  <div class="notes">
+    <section class="note">
+      <h2>The event path, in order</h2>
+      <ol>
+        <li><strong>① Middleware</strong> (<code>observability.py</code>, CORS in <code>main.py</code>) gives the request an ID, starts a timer, and on the way out writes one JSON log line, updates metrics and adds security headers.</li>
+        <li><strong>② Auth</strong> (<code>deps.py</code>): an <code>X-API-Key</code> is hashed with SHA-256 and looked up; a person's JWT is verified (HS256, issuer, audience, expiry) and the user must still be active. Unknown → 401, wrong role → 403.</li>
+        <li><strong>③ Rate limit</strong> (<code>ratelimit.py</code>): a sliding-window log in Redis, falling back to memory. Over the limit → 429 with <code>Retry-After</code>.</li>
+        <li><strong>④ Validation</strong> (<code>schemas.py</code>): Pydantic checks the event shape; bad input → 422 before any work.</li>
+        <li><strong>⑤ Ingest</strong> (<code>ingest.py</code>): a known <code>event_id</code> returns the stored event (200); otherwise insert and commit (transaction 1). The evidence is now safe.</li>
+        <li><strong>⑥ Detection</strong> (<code>engine.py</code>): load the account's events ±10 minutes, run all six detectors, create or extend detections.</li>
+        <li><strong>⑦ Correlation</strong> (<code>correlation.py</code>): join the account's active incident from the last hour or open one; compute severity; audit as <code>system</code>; commit (transaction 2). Any failure rolls back only this part.</li>
+        <li><strong>⑧ ⑨ Analysts</strong> then read and work incidents through the routers, with every status change checked by the state machine and audited in the same commit.</li>
+      </ol>
+    </section>
+    <section class="note">
+      <h2>Status codes along the way</h2>
+      <table>
+        <tr><td>201</td><td>Event stored (⑤), note added, user or key created</td></tr>
+        <tr><td>200</td><td>Retry with a known <code>event_id</code>; reads; allowed status change</td></tr>
+        <tr><td>401</td><td>Missing, invalid, expired or revoked credentials (②)</td></tr>
+        <tr><td>403</td><td>Valid user, wrong role, e.g. analyst on an admin router (②)</td></tr>
+        <tr><td>404</td><td>Unknown incident, event, detection or user ID</td></tr>
+        <tr><td>409</td><td>Illegal status move, closed incident, duplicate username (⑨)</td></tr>
+        <tr><td>422</td><td>Validation failed (④), or a resolution rule broken on PATCH</td></tr>
+        <tr><td>429</td><td>Rate limit exceeded, with <code>Retry-After</code> (③)</td></tr>
+        <tr><td>503</td><td><code>/health/ready</code> when PostgreSQL is unreachable</td></tr>
+      </table>
+    </section>
+    <section class="note">
+      <h2>Security controls by layer</h2>
+      <ul>
+        <li><strong>Edge:</strong> nginx CSP, <code>X-Frame-Options: DENY</code>, <code>nosniff</code>; strict CORS list; HTTPS at the load balancer (planned cloud).</li>
+        <li><strong>Identity:</strong> Argon2id passwords, 30-minute JWTs with a pinned algorithm, SHA-256-hashed API keys shown once and revocable.</li>
+        <li><strong>Access:</strong> <code>any_user</code> / <code>admin_only</code> attached to whole routers; API keys can only send events.</li>
+        <li><strong>Abuse:</strong> per-IP and per-username login limits checked before the password; per-sender event limits; same error and timing for unknown users.</li>
+        <li><strong>Integrity:</strong> foreign keys keep evidence; transactions keep changes and audit rows together; a PostgreSQL trigger makes <code>audit_logs</code> append-only.</li>
+        <li><strong>Self-monitoring:</strong> AEGIS ingests its own login attempts, so its rules detect attacks on itself.</li>
+      </ul>
+    </section>
+  </div>
+  <p class="foot">Status: everything inside zones 1–7 runs locally and in Docker Compose and is checked by CI. Dashed boxes (load balancer, cloud deployment) are documented plans in <code>docs/deployment.md</code>, not live yet.</p>
+</div>
+
+<script>
+(function () {
+  var NS = [];
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
+  function text(x, y, s, cls, anchor) { return '<text x="' + x + '" y="' + y + '" class="' + (cls || "tx") + '"' + (anchor ? ' text-anchor="' + anchor + '"' : "") + ">" + esc(s) + "</text>"; }
+  function zone(x, y, w, h, n, title, anchorEnd) {
+    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="12" class="zone" style="fill:var(--z' + n + ');stroke:var(--z' + n + 's)"/>' +
+      (anchorEnd ? text(x + w - 14, y + 24, title, "zt", "end") : text(x + 14, y + 24, title, "zt"));
+  }
+  // box(id, paths, x, y, w, h, title, sub, lines, opts)
+  function box(id, paths, x, y, w, h, title, sub, lines, o) {
+    o = o || {};
+    var s = '<g class="blk" data-paths="' + paths + '" id="' + id + '"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="8" class="bx' + (o.dash ? " dash" : "") + '"/>';
+    var ty = y + 20;
+    s += text(x + 10, ty, title, "bt");
+    var ly = ty + (sub ? 15 : 18);
+    if (sub) { s += text(x + 10, ly, sub, "bs"); ly += 18; }
+    var step = o.step || 15;
+    (lines || []).forEach(function (l) {
+      var str = typeof l === "string" ? l : l[0], cls = typeof l === "string" ? (o.cls || "tx") : (o.cls || "tx") + " " + l[1];
+      s += text(x + 10, ly, str, cls); ly += step;
+    });
+    return s + (o.extra || "") + "</g>";
+  }
+  function mini(x, y, w, h, title, lines, cls) {
+    var s = '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="6" class="mini"/>' + text(x + 8, y + 16, title, "mb");
+    var ly = y + 31;
+    lines.forEach(function (l) { var str = typeof l === "string" ? l : l[0]; s += text(x + 8, ly, str, (cls || "tiny") + (typeof l === "string" ? "" : " " + l[1])); ly += 13; });
+    return s;
+  }
+  var MK = { event: "--f-event", analyst: "--f-analyst", data: "--f-data", ml: "--f-ml", metric: "--f-metric", ci: "--f-ci", neutral: "--muted" };
+  function markers() {
+    return "<defs>" + Object.keys(MK).map(function (k) {
+      return '<marker id="mk-' + k + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(' + MK[k] + ')"/></marker>';
+    }).join("") + "</defs>";
+  }
+  function flow(d, kind, paths, dash, label, lx, ly, anchor) {
+    var s = '<path d="' + d + '" class="fl' + (dash ? " dash" : "") + '" data-paths="' + paths + '" style="stroke:var(' + MK[kind] + ')" marker-end="url(#mk-' + kind + ')"/>';
+    if (label) s += '<g class="lab" data-paths="' + paths + '">' + '<text x="' + lx + '" y="' + ly + '" class="flab"' + (anchor ? ' text-anchor="' + anchor + '"' : "") + ' style="fill:var(' + MK[kind] + ')">' + esc(label) + "</text></g>";
+    return s;
+  }
+
+  var g = markers();
+
+  /* ---------- zones ---------- */
+  g += zone(10, 10, 250, 520, 1, "1. Clients & event sources");
+  g += zone(272, 10, 158, 520, 2, "2. Edge");
+  g += zone(440, 10, 800, 700, 3, "3. AEGIS API · FastAPI + Uvicorn :8000");
+  g += zone(1255, 10, 335, 700, 4, "4. Data stores", true);
+  g += zone(10, 545, 415, 165, 5, "5. Offline ML training · ml/");
+  g += zone(10, 725, 560, 200, 6, "6. Observability");
+  g += zone(585, 725, 1005, 200, 7, "7. CI/CD & delivery");
+
+  /* ---------- zone 1 ---------- */
+  g += box("S1", "event", 22, 45, 226, 100, "Sender applications", "any app AEGIS watches", ["POST /api/v1/events", "X-API-Key: aeg_xxxxxxxx_…", "optional event_id (safe retries)"], { cls: "txs" });
+  g += box("S2", "analyst", 22, 160, 226, 170, "Analyst / admin browser", "React 19 + TypeScript SPA", ["Overview · Incidents · Detail", "Detections · Events", "Simulator · Admin (admin only)", "api.ts → Authorization: Bearer", "JWT in sessionStorage (30 min)", ["401 → automatic logout", "mu"]], { cls: "txs" });
+  g += box("S3", "data", 22, 345, 226, 75, "Admin terminal", "app/cli.py", ["python -m app.cli create-user", "first admin, written straight to DB"], { cls: "txs" });
+  g += box("S4", "analyst", 22, 435, 226, 85, "Developer tools", "generated from the code", ["Swagger UI /docs · /openapi.json", "curl · PowerShell · Postman"], { cls: "txs" });
+
+  /* ---------- zone 2 ---------- */
+  g += box("E0", "event analyst", 284, 50, 134, 95, "Load balancer", "planned (cloud)", ["", "TLS termination", "X-Forwarded-For"], { dash: true, cls: "tiny", step: 14 });
+  g += box("E1", "analyst", 284, 160, 134, 170, "nginx :8080", "web container", ["serves dist/ (hashed)", "try_files → index.html", "/api/ → api:8000", "CSP · X-Frame-Options", "nosniff · no-referrer", "sets X-Request-ID"], { cls: "tiny" });
+  g += box("E2", "analyst", 284, 345, 134, 95, "Vite dev :5173", "development only", ["proxy /api, /health", "→ 127.0.0.1:8000", "same origin, no CORS"], { cls: "tiny" });
+
+  /* ---------- zone 3: request pipeline ---------- */
+  var A = [
+    ["A1", "event analyst metric", "① Middleware", "observability.py", ["CORS (outermost)", "request ID → contextvar", "timer + JSON access log", "Prometheus counters", "security headers"]],
+    ["A2", "event analyst", "② Auth", "deps.py", ["X-API-Key → SHA-256", "JWT HS256 iss/aud/exp", "user.is_active check", "require_roles(…)", ["✗ 401 / 403", "rd"]]],
+    ["A3", "event analyst", "③ Rate limit", "ratelimit.py", ["sliding-window log", "login: 20/IP, 10/user", "  per 5 minutes", "events: 1200 per min", ["✗ 429 + Retry-After", "rd"]]],
+    ["A4", "event analyst", "④ Validation", "schemas.py (Pydantic)", ["pattern · lengths", "Literal outcome", "AwareDatetime (TZ)", "details ≤ 8 KB", ["✗ 422 field errors", "rd"]]],
+    ["A5", "event", "⑤ Ingest", "ingest.py", ["event_id known? → 200", "INSERT event", "COMMIT (txn 1)", "race → IntegrityError", ["✓ 201 Created", "gn"]]]
+  ];
+  A.forEach(function (a, i) { g += box(a[0], a[1], 455 + i * 157, 45, 145, 115, a[2], a[3], a[4], { cls: "txs", step: 14 }); });
+  for (var i = 0; i < 4; i++) g += '<path d="M' + (600 + i * 157) + ',102 L' + (610 + i * 157) + ',102" class="fl" data-paths="event analyst" style="stroke:var(--muted)" marker-end="url(#mk-neutral)"/>';
+
+  g += box("B1", "event", 455, 185, 240, 260, "⑥ Detection engine", "engine.py · run_detection()", [
+    "1  load actor's events ±10 min", "   (LOOKAROUND = longest window)", "2  run every detector in ALL_RULES", "3  keep groups with the new event",
+    "4  create or extend detection:", "   same rule + actor + overlap", "   → one growing alarm, no flood", "5  flush → correlate each",
+    ["rules are pure functions (no DB)", "mu"]], { cls: "txs" });
+
+  var rows = [["AUTH-001", "≥5 failed logins / 5 min", "medium"], ["AUTH-002", "≥3 fails → success / 10 min", "high"], ["ACCESS-001", "≥5 denied / 5 min", "medium"],
+    ["ACCOUNT-001", "any permission change", "high"], ["API-001", "≥100 api.request / 1 min", "medium"], ["ML-001", "IForest score or z > 15.15", "medium"]];
+  var tbl = "";
+  rows.forEach(function (r, k) {
+    var y = 240 + k * 30;
+    tbl += '<rect x="728" y="' + y + '" width="284" height="26" rx="5" class="mini"/>' + text(735, y + 17, r[0], "mb") + text(818, y + 17, r[1], "txs") + text(1006, y + 17, r[2], "txs " + (r[2] === "high" ? "rd" : "am"), "end");
+  });
+  tbl += text(730, 436, "two-pointer sliding window · O(n) after sort", "txs mu");
+  g += box("B2", "event ml", 720, 185, 300, 260, "Detectors · catalogue.ALL_RULES", "rules.py (5 rules) + ml/detector.py", [], { extra: tbl });
+
+  g += box("B3", "event", 1035, 185, 193, 260, "⑦ Correlation", "correlation.py", [
+    "join active incident if:", "• same actor_id", "• open / ack / investigating", "• last_seen ≥ start − 1 h", "else → open a new incident",
+    "severity = max(detections)", "  +1 level at ≥ 3 rules", "title + correlation_reason", "audit actor = system", ["COMMIT (txn 2)", "gn"], ["error → rollback + log", "rd"], ["(event stays saved)", "mu"]], { cls: "txs" });
+
+  var c1 = "";
+  var col1 = ["POST  /auth/login  → JWT 30 min", "GET   /auth/me", "POST  /events     API key or JWT", "GET   /events · /events/{id}", "GET   /detections · /{id}", "GET   /rules      (catalogue)", "GET   /stats      (overview)", "GET   /health/live · /ready", "GET   /metrics    (Prometheus)"];
+  var col2 = ["GET   /incidents · /{id}", "PATCH /incidents/{id}  → 409?", "POST  /incidents/{id}/notes", "GET   /incidents/{id}/audit", "GET   /audit             admin", "GET|POST /users          admin", "PATCH /users/{id}        admin", "GET|POST /api-keys       admin", "POST  /api-keys/{id}/revoke"];
+  col1.forEach(function (l, k) { c1 += text(467, 515 + k * 16, l, "mns"); });
+  col2.forEach(function (l, k) { c1 += text(690, 515 + k * 16, l, "mns"); });
+  c1 += text(467, 676, "any_user = analyst/admin · admin_only on routers · response_model filters", "txs mu");
+  g += box("C1", "analyst metric", 455, 460, 460, 235, "⑧ REST API routers", "api/v1/*.py · health.py · /metrics", [], { extra: c1 });
+
+  var c2 = "", st = ["open", "ack.", "invest.", "resolved", "closed"];
+  st.forEach(function (s, k) {
+    var x = 938 + k * 58;
+    c2 += '<rect x="' + x + '" y="508" width="52" height="24" rx="12" class="pill"/>' + text(x + 26, 524, s, "txs", "middle");
+    if (k < 4) c2 += '<path d="M' + (x + 52) + ',520 L' + (x + 57) + ',520" class="fl" style="stroke:var(--f-analyst);stroke-width:1.5" marker-end="url(#mk-analyst)"/>';
+  });
+  c2 += '<path d="M1170,534 C1162,556 1090,556 1083,536" class="fl" style="stroke:var(--warn);stroke-width:1.5" marker-end="url(#mk-data)"/>' + text(1126, 566, "reopen", "txs am", "middle");
+  ["shortcuts: open → investigating / resolved,", "acknowledged → resolved (one dict)", "illegal move → InvalidTransition → 409", "resolve needs a resolution:", "true/false_positive · benign · duplicate", "closed is final · notes are append-only", "status change + audit row = one commit"]
+    .forEach(function (l, k) { c2 += text(940, 584 + k * 15, l, k === 2 ? "txs rd" : "txs"); });
+  g += box("C2", "analyst", 930, 460, 298, 235, "⑨ Incident lifecycle", "lifecycle.py · state machine", [], { extra: c2 });
+
+  /* ---------- zone 4 ---------- */
+  g += box("R1", "event analyst data", 1270, 45, 305, 150, "Redis 7.4", "shared rate-limit counters (optional)", [
+    "aegis:ratelimit:login:ip:<ip>", "aegis:ratelimit:login:user:<name>", "aegis:ratelimit:events:<sender>", "ZREMRANGEBYSCORE · ZCARD · ZADD · EXPIRE", ["timeout 0.5 s → in-memory fallback", "am"]], { cls: "mns", step: 14 });
+
+  var pg = "";
+  var T = [
+    ["events", ["id UUID · event_type", "occurred / ingested_at", "actor_id · outcome", "details JSONB ≤ 8 KB", "idx (actor_id, time)"]],
+    ["detection_events", ["M:N link table", "detection_id → CASCADE", "event_id → NO ACTION", "idx event_id (reverse)", "evidence can't vanish"]],
+    ["detections", ["rule_code · severity", "window_start / end", "source_type (rule|ml)", "model_version · score", "incident_id → SET NULL"]],
+    ["incidents", ["status · severity", "assignee · resolution", "first_seen · last_seen", "correlation_reason", "idx actor·status·seen"]],
+    ["incident_notes", ["author (from token)", "body ≤ 5000 chars", "append-only (no edits)", "incident_id → CASCADE"]],
+    ["audit_logs", ["seq IDENTITY (order)", "actor · action · target", "details JSONB (from/to)", ["TRIGGER refuses", "rd"], ["UPDATE / DELETE", "rd"]]],
+    ["users", ["username UNIQUE", "password_hash: Argon2id", "role analyst | admin", "is_active · last_login"]],
+    ["api_keys", ["prefix aeg_xxxxxxxx", "key_hash SHA-256 UNIQUE", "is_active · last_used", "shown once · revocable"]]
+  ];
+  T.forEach(function (t, k) { pg += mini(1280 + (k % 2) * 148, 274 + Math.floor(k / 2) * 98, 140, 92, t[0], t[1]); });
+  pg += text(1282, 682, "alembic_version · 7 migrations · Alembic", "txs mu");
+  g += box("P1", "event analyst data", 1270, 210, 305, 485, "PostgreSQL 16 · source of truth", "Neon (dev) · db container (Compose)", ["SQLAlchemy 2 + psycopg 3 · pool_pre_ping"], { cls: "txs", extra: pg });
+
+  /* ---------- zone 5 ---------- */
+  g += box("M1", "ml", 22, 578, 118, 94, "synthetic.py", null, ["normal accounts", "+ 5 attack kinds", "seed 42", "train / val / test"], { cls: "txs", step: 14 });
+  g += box("M2", "ml", 152, 578, 128, 94, "train.py", null, ["IsolationForest", "200 trees, 256 rows", "thresholds on val:", "1% false-alarm cap"], { cls: "txs", step: 14 });
+  g += box("M3", "ml", 292, 578, 123, 94, "Saved model", null, ["isolation_forest", "  .joblib", "metadata.json", "ml-evaluation.md"], { cls: "txs", step: 14 });
+  g += '<path d="M140,625 L150,625" class="fl" data-paths="ml" style="stroke:var(--f-ml)" marker-end="url(#mk-ml)"/><path d="M280,625 L290,625" class="fl" data-paths="ml" style="stroke:var(--f-ml)" marker-end="url(#mk-ml)"/>';
+  g += '<g class="lab" data-paths="ml">' + text(22, 696, "loaded once (lru_cache) · feature-schema check · else ML-001 off", "txs mu") + "</g>";
+
+  /* ---------- zone 6 ---------- */
+  g += box("O1", "metric", 22, 760, 235, 155, "Prometheus :9090", "scrapes /metrics every 15 s", ["aegis_http_requests_total", "aegis_http_request_duration_seconds", "aegis_events_ingested_total", "aegis_detections_total", "aegis_incidents_created_total", "aegis_rate_limited_total"], { cls: "mns", step: 14 });
+  g += box("O2", "metric", 269, 760, 140, 155, "Grafana :3000", "provisioned (Git)", ["7 panels:", "requests/s by route", "p95 latency by route", "5xx errors/s", "events stored/min", "detections/h by rule", "incidents/h · 429s"], { cls: "txs", step: 13 });
+  g += box("O3", "metric", 421, 760, 137, 155, "JSON logs", "to stdout", ["one line / request:", "request_id · route", "status · duration_ms", ["never headers/bodies", "rd"], "→ docker logs /", "   Cloud Logging"], { cls: "txs", step: 14 });
+  g += '<path d="M257,835 L267,835" class="fl" data-paths="metric" style="stroke:var(--f-metric)" marker-end="url(#mk-metric)"/>';
+
+  /* ---------- zone 7 ---------- */
+  g += box("G1", "ci", 600, 760, 150, 155, "GitHub repository", "main + pull requests", ["owner commits & pushes", "push / PR triggers CI", "permissions: read-only", ".gitignore: .env, .venv"], { cls: "txs", step: 15 });
+  var jobs = mini(778, 798, 100, 108, "backend", ["ruff check", "pytest (143)", "postgres:16 svc", "alembic check"]) +
+    mini(885, 798, 100, 108, "frontend", ["npm ci", "tsc typecheck", "vitest (12)", "vite build"]) +
+    mini(992, 798, 100, 108, "docker", ["needs both ↑", "build 2 images", "compose up", "smoke: ready,", "title, 401"]);
+  g += box("G2", "ci", 768, 760, 330, 155, "GitHub Actions · ci.yml", "fresh ubuntu runner per job", [], { extra: jobs });
+  g += box("G3", "ci", 1116, 760, 230, 155, "Docker Compose", "docker-compose.yml profiles", ["default → test-db :5433 (tmpfs)", "app → db (volume) · redis", "       api :8000 · web :8080", "monitoring → prometheus · grafana", "api: python:3.12-slim, non-root", "entrypoint: alembic → uvicorn", "depends_on: service_healthy"], { cls: "txs", step: 14 });
+  g += box("G4", "ci", 1360, 760, 215, 155, "Planned cloud (not live)", "docs/deployment.md", ["Artifact Registry → Cloud Run", "Vercel CDN for the dashboard", "Neon production branch", "Secret Manager for secrets", "OIDC deploy from main", "budget alert first"], { cls: "txs", step: 14, dash: true });
+  g += '<path d="M750,835 L766,835" class="fl" data-paths="ci" style="stroke:var(--f-ci)" marker-end="url(#mk-ci)"/>';
+  g += '<path d="M1098,835 L1114,835" class="fl" data-paths="ci" style="stroke:var(--f-ci)" marker-end="url(#mk-ci)"/>';
+  g += '<path d="M1346,835 L1358,835" class="fl dash" data-paths="ci" style="stroke:var(--f-ci)" marker-end="url(#mk-ci)"/>';
+
+  /* ---------- flows ---------- */
+  g += flow("M248,97 L284,97", "event", "event");
+  g += flow("M418,97 L453,97", "event", "event");
+  g += flow("M248,245 L282,245", "analyst", "analyst", false, "HTTPS", 265, 238, "middle");
+  g += flow("M418,235 C436,235 436,140 453,140", "analyst", "analyst");
+  g += flow("M418,392 C440,392 440,152 453,152", "analyst", "analyst", true);
+  g += flow("M1155,160 L1155,176 L575,176 L575,183", "event", "event", false, "run_detection(event)", 1020, 172, "middle");
+  g += flow("M695,315 L718,315", "event", "event");
+  g += flow("M1020,315 L1033,315", "event", "event");
+  g += flow("M707,160 L707,458", "analyst", "analyst");
+  g += flow("M915,575 L928,575", "analyst", "analyst");
+  g += flow("M841,45 L841,30 L1422,30 L1422,43", "data", "event analyst", false, "counters (Redis pipeline)", 1130, 25, "middle");
+  g += flow("M1228,135 L1247,135 L1247,240 L1268,240", "data", "event", false, "txn 1 · event row", 1272, 206);
+  g += flow("M1228,330 L1268,330", "data", "event", false, "txn 2", 1232, 323);
+  g += flow("M1228,600 L1268,600", "data", "analyst", false, "R/W", 1234, 593);
+  g += flow("M415,625 L432,625 L432,452 L726,452 L726,447", "ml", "ml", false, null);
+  g += flow("M140,760 L140,718 L445,718 L445,639 L453,639", "metric", "metric", false, "scrape /metrics · 15 s", 300, 740, "middle");
+
+  var svg = document.getElementById("arch");
+  svg.innerHTML = g;
+
+  /* ---------- flow highlighting ---------- */
+  var btns = document.querySelectorAll(".controls button");
+  function show(p) {
+    Array.prototype.forEach.call(btns, function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-path") === p ? "true" : "false"); });
+    Array.prototype.forEach.call(svg.querySelectorAll("[data-paths]"), function (el) {
+      var on = p === "all" || el.getAttribute("data-paths").split(" ").indexOf(p) > -1;
+      el.classList.toggle("dim", !on);
+    });
+  }
+  Array.prototype.forEach.call(btns, function (b) { b.addEventListener("click", function () { show(b.getAttribute("data-path")); }); });
+})();
+</script>
+
+</body>
+</html>

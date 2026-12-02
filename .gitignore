@@ -21,3 +21,8 @@ Thumbs.db
 
 # Test caches
 .pytest_cache/
+
+# Personal learning course: kept on this PC only, never pushed to GitHub.
+# (The architecture diagram lives in docs/aegis-architecture.html and IS tracked.)
+learning/course/
+learning/AEGIS-backend-course.zip

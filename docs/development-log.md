@@ -145,3 +145,5 @@
   - deployment, mcp (design), glossary, interview-guide;
   - AGENTS.md / CLAUDE.md;
   - a rewritten README and setup guide.
+- Added `docs/aegis-architecture.html`: a low-level architecture and data-flow diagram (zones, request pipeline,
+  detectors, tables, ports, status codes, CI/CD) with buttons that highlight one flow at a time. Linked from architecture.md.
